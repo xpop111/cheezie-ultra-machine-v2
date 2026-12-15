@@ -1,0 +1,48 @@
+name: Kaggle GPU smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/kaggle-gpu-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: vincent1230905/cheezie-gpu-smoke
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install kaggle==2.2.5 six
+      - name: Submit isolated GPU probe
+        run: |
+          mkdir -p probe
+          cat > probe/kernel-metadata.json <<'EOF'
+          {"id":"vincent1230905/cheezie-gpu-smoke","title":"CHEEZIE GPU smoke","code_file":"probe.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":false,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
+          EOF
+          cat > probe/probe.py <<'EOF'
+          import torch, json
+          assert torch.cuda.is_available(), "No CUDA GPU allocated"
+          p = torch.cuda.get_device_properties(0)
+          x = torch.ones(1024, device="cuda")
+          assert x.sum().item() == 1024
+          with open("/kaggle/working/gpu-proof.json","w") as f:
+              json.dump({"gpu":p.name,"memory_bytes":p.total_memory,"cuda_test":True},f)
+          EOF
+          kaggle kernels push -p probe
+      - name: Await GPU proof
+        run: |
+          for i in $(seq 1 60); do
+            status=$(kaggle kernels status "$KERNEL")
+            echo "$status"
+            case "$status" in
+              *complete*|*COMPLETE*) kaggle kernels output "$KERNEL" -p proof; cat proof/gpu-proof.json; exit 0 ;;
+              *error*|*ERROR*|*cancel*|*CANCEL*) exit 1 ;;
+            esac
+            sleep 30
+          done
+          exit 1
