@@ -1,0 +1,58 @@
+name: Wan 2.2 real inference smoke
+on:
+  push:
+    paths:
+      - '.github/workflows/wan-render-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: vincent1230905/cheezie-wan-render-smoke
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install kaggle==2.2.5 six
+      - run: |
+          mkdir -p probe
+          cat > probe/kernel-metadata.json <<'EOF'
+          {"id":"vincent1230905/cheezie-wan-render-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
+          EOF
+          cat > probe/render.py <<'EOF'
+          import torch, time, json
+          from diffusers import WanImageToVideoPipeline
+          from diffusers.utils import export_to_video
+          from PIL import Image, ImageDraw
+          assert torch.cuda.is_available()
+          start=time.time()
+          image=Image.new("RGB",(256,384),"#eeeeee")
+          ImageDraw.Draw(image).rounded_rectangle((65,125,190,250),radius=18,fill="#efc12c")
+          pipe=WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.2-TI2V-5B-Diffusers",torch_dtype=torch.float16)
+          pipe.enable_sequential_cpu_offload()
+          if hasattr(pipe.vae,"enable_tiling"): pipe.vae.enable_tiling()
+          frames=pipe(image=image,prompt="A yellow soft cube gently deforming on a table, fixed camera",height=384,width=256,num_frames=9,num_inference_steps=4,guidance_scale=1.0,generator=torch.Generator(device="cpu").manual_seed(42)).frames[0]
+          export_to_video(frames,"/kaggle/working/smoke.mp4",fps=8)
+          with open("/kaggle/working/render-proof.json","w") as f: json.dump({"frames":len(frames),"seconds":time.time()-start,"model":"Wan2.2-TI2V-5B-Diffusers","fixture_only":True},f)
+          EOF
+          kaggle kernels push -p probe
+      - run: |
+          for i in $(seq 1 210); do
+            status=$(kaggle kernels status "$KERNEL")
+            echo "$status"
+            case "$status" in
+              *COMPLETE*) kaggle kernels output "$KERNEL" -p proof; cat proof/render-proof.json; test -s proof/smoke.mp4; exit 0 ;;
+              *ERROR*|*CANCEL*) kaggle kernels output "$KERNEL" -p proof || true; for log in proof/*.log; do if test -f "$log"; then tail -n 100 "$log"; fi; done; exit 1 ;;
+            esac
+            sleep 30
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wan-render-smoke
+          path: proof/
+          retention-days: 3
