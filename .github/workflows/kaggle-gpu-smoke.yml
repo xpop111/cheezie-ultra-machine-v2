@@ -28,12 +28,13 @@ jobs:
           import torch, json
           assert torch.cuda.is_available(), "No CUDA GPU allocated"
           p = torch.cuda.get_device_properties(0)
+          assert p.total_memory >= 23_000_000_000, "Insufficient VRAM for production configuration"
           x = torch.ones(1024, device="cuda")
           assert x.sum().item() == 1024
           with open("/kaggle/working/gpu-proof.json","w") as f:
               json.dump({"gpu":p.name,"memory_bytes":p.total_memory,"cuda_test":True},f)
           EOF
-          kaggle kernels push -p probe
+          kaggle kernels push -p probe --accelerator NvidiaL4
       - name: Await GPU proof
         run: |
           for i in $(seq 1 60); do
