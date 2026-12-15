@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 120
     env:
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-      KERNEL: vincent1230905/cheezie-wan-render-smoke
+      KERNEL: vincent1230905/cheezie-wan-real-inference-smoke
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -21,18 +21,20 @@ jobs:
       - run: |
           mkdir -p probe
           cat > probe/kernel-metadata.json <<'EOF'
-          {"id":"vincent1230905/cheezie-wan-render-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
+          {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
           EOF
           cat > probe/render.py <<'EOF'
           import torch, time, json
-          from diffusers import WanImageToVideoPipeline
+          from diffusers import WanPipeline, WanImageToVideoPipeline
+          import diffusers
+          Pipeline = getattr(diffusers, "WanImageToVideoPipeline")
           from diffusers.utils import export_to_video
           from PIL import Image, ImageDraw
           assert torch.cuda.is_available()
           start=time.time()
           image=Image.new("RGB",(256,384),"#eeeeee")
           ImageDraw.Draw(image).rounded_rectangle((65,125,190,250),radius=18,fill="#efc12c")
-          pipe=WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.2-TI2V-5B-Diffusers",torch_dtype=torch.float16)
+          pipe=Pipeline.from_pretrained("Wan-AI/Wan2.2-TI2V-5B-Diffusers",torch_dtype=torch.float16)
           pipe.enable_sequential_cpu_offload()
           if hasattr(pipe.vae,"enable_tiling"): pipe.vae.enable_tiling()
           frames=pipe(image=image,prompt="A yellow soft cube gently deforming on a table, fixed camera",height=384,width=256,num_frames=9,num_inference_steps=4,guidance_scale=1.0,generator=torch.Generator(device="cpu").manual_seed(42)).frames[0]
