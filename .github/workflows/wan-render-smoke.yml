@@ -4,6 +4,9 @@ on:
     paths:
       - '.github/workflows/wan-render-smoke.yml'
   workflow_dispatch:
+concurrency:
+  group: cheezie-wan-render
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -24,10 +27,13 @@ jobs:
           {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
           EOF
           cat > probe/render.py <<'EOF'
+          import subprocess, sys
+          subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', 'ftfy==6.3.1'])
+          import ftfy
           import torch, time, json
-          from diffusers import WanPipeline, WanImageToVideoPipeline
-          import diffusers
-          Pipeline = getattr(diffusers, "WanImageToVideoPipeline")
+          from diffusers import WanImageToVideoPipeline as Pipeline
+          from diffusers.pipelines.wan.pipeline_wan_i2v import prompt_clean
+          assert prompt_clean('test') == 'test'
           from diffusers.utils import export_to_video
           from PIL import Image, ImageDraw
           assert torch.cuda.is_available()
@@ -54,6 +60,7 @@ jobs:
           done
           exit 1
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wan-render-smoke
           path: proof/
