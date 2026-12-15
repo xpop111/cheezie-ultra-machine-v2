@@ -42,7 +42,7 @@ jobs:
             echo "$status"
             case "$status" in
               *complete*|*COMPLETE*) kaggle kernels output "$KERNEL" -p proof; cat proof/gpu-proof.json; exit 0 ;;
-              *error*|*ERROR*|*cancel*|*CANCEL*) kaggle kernels output "$KERNEL" -p proof || true; find proof -name "*.log" -exec tail -n 80 {} \\; || true; exit 1 ;;
+              *error*|*ERROR*|*cancel*|*CANCEL*) kaggle kernels output "$KERNEL" -p proof || true; for log in proof/*.log; do if test -f "$log"; then tail -n 80 "$log"; fi; done; exit 1 ;;
             esac
             sleep 30
           done
