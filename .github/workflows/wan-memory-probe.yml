@@ -1,0 +1,55 @@
+name: Wan memory compatibility
+on:
+  push:
+    paths:
+      - '.github/workflows/wan-memory-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: vincent1230905/cheezie-wan-memory-probe
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install kaggle==2.2.5 six
+      - run: |
+          mkdir -p probe
+          cat > probe/kernel-metadata.json <<'EOF'
+          {"id":"vincent1230905/cheezie-wan-memory-probe","title":"CHEEZIE Wan memory probe","code_file":"probe.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
+          EOF
+          cat > probe/probe.py <<'EOF'
+          import torch, json, importlib.util, urllib.request
+          assert torch.cuda.is_available()
+          devices=[]
+          for i in range(torch.cuda.device_count()):
+              p=torch.cuda.get_device_properties(i)
+              with torch.cuda.device(i):
+                  a=torch.ones((1024,1024),device=f"cuda:{i}",dtype=torch.float16)
+                  assert torch.isfinite(a@a).all().item()
+                  devices.append({"name":p.name,"vram":p.total_memory,"capability":list(torch.cuda.get_device_capability(i)),"fp16":True})
+          result={"devices":devices,"torch":torch.__version__,"packages":{x:importlib.util.find_spec(x) is not None for x in ["diffusers","transformers","accelerate","safetensors"]}}
+          try:
+              with urllib.request.urlopen("https://huggingface.co/api/models/Wan-AI/Wan2.2-TI2V-5B",timeout=30) as r:
+                  result["model_registry_http"]=r.status
+          except Exception as e:
+              result["model_registry_error"]=str(e)
+          with open("/kaggle/working/wan-memory-proof.json","w") as f: json.dump(result,f)
+          EOF
+          kaggle kernels push -p probe
+      - run: |
+          for i in $(seq 1 60); do
+            status=$(kaggle kernels status "$KERNEL")
+            echo "$status"
+            case "$status" in
+              *COMPLETE*) kaggle kernels output "$KERNEL" -p proof; cat proof/wan-memory-proof.json; exit 0 ;;
+              *ERROR*|*CANCEL*) kaggle kernels output "$KERNEL" -p proof || true; for log in proof/*.log; do if test -f "$log"; then tail -n 80 "$log"; fi; done; exit 1 ;;
+            esac
+            sleep 30
+          done
+          exit 1
