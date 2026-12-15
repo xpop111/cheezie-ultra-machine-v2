@@ -26,7 +26,8 @@ jobs:
           from datetime import datetime
           from zoneinfo import ZoneInfo
           import os
-          ok = datetime.now(ZoneInfo("Europe/Brussels")).strftime("%H:%M") == "22:15"
+          manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+          ok = manual or datetime.now(ZoneInfo("Europe/Brussels")).strftime("%H:%M") == "22:15"
           with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write(f"run={str(ok).lower()}\n")
           PY
       - name: Bundle private Kaggle kernel
@@ -35,15 +36,13 @@ jobs:
       - name: Submit official Wan 2.2 job
         if: steps.gate.outputs.run == 'true'
         env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
         run: python scripts/kaggle_submit.py
       - name: Collect and verify outputs
         if: steps.gate.outputs.run == 'true'
         env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
         run: |
           python scripts/kaggle_collect.py
