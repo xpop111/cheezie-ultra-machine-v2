@@ -32,9 +32,9 @@ jobs:
           x = torch.ones(1024, device="cuda")
           assert x.sum().item() == 1024
           with open("/kaggle/working/gpu-proof.json","w") as f:
-              json.dump({"gpu":p.name,"memory_bytes":p.total_memory,"cuda_test":True},f)
+              json.dump({"gpu":p.name,"memory_bytes":p.total_memory,"cuda_test":True,"gpu_count":torch.cuda.device_count(),"bf16":torch.cuda.is_bf16_supported()},f)
           EOF
-          kaggle kernels push -p probe --accelerator NvidiaL4
+          kaggle kernels push -p probe
       - name: Await GPU proof
         run: |
           for i in $(seq 1 60); do
