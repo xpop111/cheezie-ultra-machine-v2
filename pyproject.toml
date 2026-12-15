@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cheezie-ultra-machine"
+version = "2.0.0"
+description = "CHEEZIE Ultra Machine V2: Wan 2.2 generation, finishing and social publishing"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "Pillow>=10.0",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+kaggle = [
+  "torch>=2.4",
+  "transformers>=4.49",
+  "accelerate>=1.2",
+  "diffusers @ git+https://github.com/huggingface/diffusers.git",
+  "sentencepiece>=0.2",
+  "imageio-ffmpeg>=0.5",
+]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+cheezie = "cheezie_ultra.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cheezie_ultra*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

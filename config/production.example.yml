@@ -1,0 +1,24 @@
+timezone: Europe/Brussels
+brand: CHEEZIE
+product_image: assets/cheezie_product.png
+automation:
+  enabled: false
+  generation_time: "22:15"
+  publish_times: ["09:00", "12:00", "15:00", "18:00", "21:00"]
+generation:
+  model_id: Wan-AI/Wan2.2-TI2V-5B-Diffusers
+  width: 704
+  height: 1280
+  fps: 24
+  frames: 121
+  steps: 40
+  guidance_scale: 5.0
+  minimum_vram_gb: 23
+publishing:
+  dry_run: true
+  tiktok_username: getcheezie
+  instagram_account_label: CHEEZIE
+  commercial_content: true
+  privacy_level_test: SELF_ONLY
+  privacy_level_live: PUBLIC_TO_EVERYONE
+retention_days: 7

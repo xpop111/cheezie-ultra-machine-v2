@@ -1,0 +1,77 @@
+name: CHEEZIE publish slot
+
+on:
+  workflow_dispatch:
+    inputs:
+      slot: {description: "0..4", required: true, type: string}
+  schedule:
+    # Both CET and CEST UTC offsets. Gate checks Europe/Brussels local wall time.
+    - cron: "0 7,8,10,11,13,14,16,17,19,20 * * *"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install .
+      - name: Resolve local slot
+        id: gate
+        env:
+          INPUT_SLOT: ${{ inputs.slot }}
+        run: |
+          python - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          import os
+          times=["09:00","12:00","15:00","18:00","21:00"]
+          now=datetime.now(ZoneInfo("Europe/Brussels"))
+          supplied=os.getenv("INPUT_SLOT","").strip()
+          slot=int(supplied) if supplied else (times.index(now.strftime("%H:%M")) if now.strftime("%H:%M") in times else -1)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write(f"run={str(slot>=0).lower()}\nslot={slot}\ndate={now.date().isoformat()}\n")
+          PY
+      - name: Download generated batch
+        if: steps.gate.outputs.run == 'true'
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: generate.yml
+          name: cheezie-next-day
+          path: build/batch
+      - name: Select approved CML track
+        if: steps.gate.outputs.run == 'true'
+        id: music
+        env:
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from cheezie_ultra.audio import popular_commercial_tracks
+          tracks=popular_commercial_tracks("BE", 5)
+          slot=int("${{ steps.gate.outputs.slot }}")
+          track=tracks[slot % len(tracks)]
+          clip=track.get("trending_song_clip") or track.get("full_duration_song_clip") or {}
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write(f"clip={clip['song_clip_id']}\n")
+          PY
+      - name: Publish to both accounts
+        if: steps.gate.outputs.run == 'true'
+        env:
+          CHEEZIE_PRODUCTION: "1"
+          CHEEZIE_CONFIG: config/production.yml
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          VIDEO="build/batch/${{ steps.gate.outputs.date }}-slot-${{ steps.gate.outputs.slot }}.mp4"
+          test -s "$VIDEO"
+          python -m cheezie_ultra.cli publish --platform tiktok --video "$VIDEO" --slot "${{ steps.gate.outputs.slot }}" --date "${{ steps.gate.outputs.date }}" --song-clip-id "${{ steps.music.outputs.clip }}"
+          INSTAGRAM_VIDEO_URL="$(python scripts/public_media.py "$VIDEO" --date "${{ steps.gate.outputs.date }}")"
+          export INSTAGRAM_VIDEO_URL
+          python -m cheezie_ultra.cli publish --platform instagram --video "$VIDEO" --slot "${{ steps.gate.outputs.slot }}" --date "${{ steps.gate.outputs.date }}"

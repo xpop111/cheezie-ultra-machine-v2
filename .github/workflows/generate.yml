@@ -1,0 +1,56 @@
+name: CHEEZIE generate next day
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 22:15 Europe/Brussels: both UTC possibilities; the local gate prevents duplicate runs.
+    - cron: "15 20 * * *"
+    - cron: "15 21 * * *"
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Install controller
+        run: pip install . kaggle
+      - name: Local-time generation gate
+        id: gate
+        run: |
+          python - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          import os
+          ok = datetime.now(ZoneInfo("Europe/Brussels")).strftime("%H:%M") == "22:15"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write(f"run={str(ok).lower()}\n")
+          PY
+      - name: Bundle private Kaggle kernel
+        if: steps.gate.outputs.run == 'true'
+        run: python scripts/build_kaggle_kernel.py
+      - name: Submit official Wan 2.2 job
+        if: steps.gate.outputs.run == 'true'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
+        run: python scripts/kaggle_submit.py
+      - name: Collect and verify outputs
+        if: steps.gate.outputs.run == 'true'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
+        run: |
+          python scripts/kaggle_collect.py
+          test "$(find build/kaggle-output -name '*.mp4' | wc -l)" -eq 5
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          name: cheezie-next-day
+          path: build/kaggle-output/outputs/*
+          retention-days: 7
