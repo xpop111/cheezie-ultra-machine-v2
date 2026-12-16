@@ -41,12 +41,14 @@ jobs:
           else
             kaggle datasets create -p product-dataset
           fi
+          ready=0
           for i in $(seq 1 30); do
-            status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference-v2)
-            case "$status" in *ready*|*READY*) break ;; *error*|*ERROR*) exit 1 ;; esac
+            status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference-v2 2>&1) || { echo "Dataset not yet accessible; retrying"; sleep 15; continue; }
+            case "$status" in *ready*|*READY*) ready=1; break ;; *error*|*ERROR*) exit 1 ;; esac
             test "$i" -lt 30 || exit 1
             sleep 10
           done
+          test "$ready" = 1
           cat > probe/kernel-metadata.json <<'EOF'
           {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":["vincent1230905/cheezie-private-product-reference-v2"],"competition_sources":[],"kernel_sources":[]}
           EOF
