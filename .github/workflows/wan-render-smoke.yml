@@ -39,6 +39,9 @@ jobs:
           import subprocess, sys
           subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', 'ftfy==6.3.1'])
           import ftfy
+          import sys, subprocess
+          subprocess.check_call([sys.executable, "-m", "pip", "install", "ftfy"])
+          import ftfy
           import torch, time, json, base64, io, hashlib
           from diffusers import WanImageToVideoPipeline as Pipeline
           from diffusers.pipelines.wan.pipeline_wan_i2v import prompt_clean
