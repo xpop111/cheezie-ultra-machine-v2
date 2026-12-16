@@ -21,27 +21,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install kaggle==2.2.5 six
+      - run: pip install kaggle==2.2.5 six pillow
       - run: |
           mkdir -p probe
           test -s assets/cheezie_product.png
           mkdir -p product-dataset
-          cp assets/cheezie_product.png product-dataset/product.png
-          printf '%s\n' '{"title":"CHEEZIE private product reference","id":"vincent1230905/cheezie-private-product-reference","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
+          python - <<'PY'
+          from PIL import Image, ImageFile
+          ImageFile.LOAD_TRUNCATED_IMAGES = True
+          with Image.open('assets/cheezie_product.png') as im:
+              im.convert('RGB').save('product-dataset/product.png')
+          with Image.open('product-dataset/product.png') as im:
+              im.load()
+          PY
+          printf '%s\n' '{"title":"CHEEZIE private product reference v2","id":"vincent1230905/cheezie-private-product-reference-v2","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
           python -m json.tool product-dataset/dataset-metadata.json >/dev/null
-          if kaggle datasets status vincent1230905/cheezie-private-product-reference >/dev/null 2>&1; then
+          if kaggle datasets status vincent1230905/cheezie-private-product-reference-v2 >/dev/null 2>&1; then
             echo 'Reusing existing private reference dataset'
           else
             kaggle datasets create -p product-dataset
           fi
           for i in $(seq 1 30); do
-            status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference)
+            status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference-v2)
             case "$status" in *ready*|*READY*) break ;; *error*|*ERROR*) exit 1 ;; esac
             test "$i" -lt 30 || exit 1
             sleep 10
           done
           cat > probe/kernel-metadata.json <<'EOF'
-          {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":["vincent1230905/cheezie-private-product-reference"],"competition_sources":[],"kernel_sources":[]}
+          {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":["vincent1230905/cheezie-private-product-reference-v2"],"competition_sources":[],"kernel_sources":[]}
           EOF
           cat > probe/render.py <<'EOF'
           import subprocess, sys
