@@ -29,7 +29,11 @@ jobs:
           cp assets/cheezie_product.png product-dataset/product.png
           printf '%s\n' '{"title":"CHEEZIE private product reference","id":"vincent1230905/cheezie-private-product-reference","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
           python -m json.tool product-dataset/dataset-metadata.json >/dev/null
-          kaggle datasets create -p product-dataset
+          if kaggle datasets status vincent1230905/cheezie-private-product-reference >/dev/null 2>&1; then
+            echo 'Reusing existing private reference dataset'
+          else
+            kaggle datasets create -p product-dataset
+          fi
           for i in $(seq 1 30); do
             status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference)
             case "$status" in *ready*|*READY*) break ;; *error*|*ERROR*) exit 1 ;; esac
@@ -52,7 +56,9 @@ jobs:
           assert torch.cuda.is_available()
           start=time.time()
           from pathlib import Path
-          raw=Path("/kaggle/input/cheezie-private-product-reference/product.png").read_bytes()
+          matches=list(Path("/kaggle/input").rglob("product.png"))
+          assert len(matches)==1, f"Expected one product reference, got {len(matches)}"
+          raw=matches[0].read_bytes()
           image=ImageOps.pad(Image.open(io.BytesIO(raw)).convert("RGB"),(256,448),color="#f5e9ce")
           pipe=Pipeline.from_pretrained("Wan-AI/Wan2.2-TI2V-5B-Diffusers",torch_dtype=torch.float16)
           pipe.enable_sequential_cpu_offload()
