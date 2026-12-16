@@ -25,22 +25,22 @@ jobs:
       - run: |
           mkdir -p probe
           test -s assets/cheezie_product.png
-          cp assets/cheezie_product.png probe/product.png
-          python - <<'PY'
-          from pathlib import Path
-          import base64
-          p=Path('probe/product.png')
-          Path('probe/product.b64').write_text(base64.b64encode(p.read_bytes()).decode())
-          PY
+          mkdir -p product-dataset
+          cp assets/cheezie_product.png product-dataset/product.png
+          printf '%s\\n' '{"title":"CHEEZIE private product reference","id":"vincent1230905/cheezie-private-product-reference","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
+          kaggle datasets create -p product-dataset
+          for i in $(seq 1 30); do
+            status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference)
+            case "$status" in *ready*|*READY*) break ;; *error*|*ERROR*) exit 1 ;; esac
+            test "$i" -lt 30 || exit 1
+            sleep 10
+          done
           cat > probe/kernel-metadata.json <<'EOF'
-          {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}
+          {"id":"vincent1230905/cheezie-wan-real-inference-smoke","title":"CHEEZIE Wan real inference smoke","code_file":"render.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":["vincent1230905/cheezie-private-product-reference"],"competition_sources":[],"kernel_sources":[]}
           EOF
           cat > probe/render.py <<'EOF'
           import subprocess, sys
           subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', 'ftfy==6.3.1'])
-          import ftfy
-          import sys, subprocess
-          subprocess.check_call([sys.executable, "-m", "pip", "install", "ftfy"])
           import ftfy
           import torch, time, json, base64, io, hashlib
           from diffusers import WanImageToVideoPipeline as Pipeline
@@ -50,7 +50,8 @@ jobs:
           from PIL import Image, ImageOps
           assert torch.cuda.is_available()
           start=time.time()
-          raw=base64.b64decode(PRODUCT_B64)
+          from pathlib import Path
+          raw=Path("/kaggle/input/cheezie-private-product-reference/product.png").read_bytes()
           image=ImageOps.pad(Image.open(io.BytesIO(raw)).convert("RGB"),(256,448),color="#f5e9ce")
           pipe=Pipeline.from_pretrained("Wan-AI/Wan2.2-TI2V-5B-Diffusers",torch_dtype=torch.float16)
           pipe.enable_sequential_cpu_offload()
@@ -59,13 +60,8 @@ jobs:
           export_to_video(frames,"/kaggle/working/smoke.mp4",fps=8)
           with open("/kaggle/working/render-proof.json","w") as f: json.dump({"frames":len(frames),"seconds":time.time()-start,"model":"Wan2.2-TI2V-5B-Diffusers","fixture_only":False,"source_sha256":hashlib.sha256(raw).hexdigest(),"gpu":torch.cuda.get_device_name(0)},f)
           EOF
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('probe/render.py')
-          p.write_text('PRODUCT_B64 = '+repr(Path('probe/product.b64').read_text())+'\n'+p.read_text())
-          Path('probe/product.b64').unlink()
-          Path('probe/product.png').unlink()
-          PY
+          status=$(kaggle kernels status "$KERNEL")
+          case "$status" in *RUNNING*|*QUEUED*|*running*|*queued*) echo "Existing kernel active; stopping"; exit 1 ;; esac
           kaggle kernels push -p probe
       - run: |
           for i in $(seq 1 210); do
