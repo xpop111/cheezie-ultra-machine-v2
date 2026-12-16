@@ -27,7 +27,8 @@ jobs:
           test -s assets/cheezie_product.png
           mkdir -p product-dataset
           cp assets/cheezie_product.png product-dataset/product.png
-          printf '%s\\n' '{"title":"CHEEZIE private product reference","id":"vincent1230905/cheezie-private-product-reference","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
+          printf '%s\n' '{"title":"CHEEZIE private product reference","id":"vincent1230905/cheezie-private-product-reference","licenses":[{"name":"other"}]}' > product-dataset/dataset-metadata.json
+          python -m json.tool product-dataset/dataset-metadata.json >/dev/null
           kaggle datasets create -p product-dataset
           for i in $(seq 1 30); do
             status=$(kaggle datasets status vincent1230905/cheezie-private-product-reference)
